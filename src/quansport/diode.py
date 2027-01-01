@@ -389,7 +389,7 @@ class Diode:
         contacts = 0.0, -voltage
         bottom = int(np.floor((potential.min() - 0.04) / step))
         index = np.arange(bottom, int(np.ceil((max(contacts) + REACH * thermal) / step)))
-        energies = index * step
+        energies = np.asarray(index * step, dtype=np.float64)
 
         # Reach of the wavevectors: all the cells with electrons, at each energy.
         low = potential[: grid.stop + 1].min() if voltage >= 0 else potential[grid.start :].min()
