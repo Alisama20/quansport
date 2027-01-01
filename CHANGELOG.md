@@ -2,6 +2,19 @@
 
 The format is the one of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2027-01-01
+
+### Added
+
+- `Diode`: tunnel diodes from their layers, with the collisions of the electrons with the phonons, a mass that grows with the energy, and the levels before the barriers (#9, #11). `sweep` gives the curve with its `peak` and its `valley`.
+- `Layer`, `Material`, the table `MATERIALS` and the alloy `algaas`.
+- Benchmark with ten diodes that other people measured.
+- Example: barriers of a terahertz oscillator.
+
+### Changed
+
+- Numba is a new dependency.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -28,5 +41,6 @@ First version as a package. The original coursework is in the tag [`coursework`]
 - The code failed with the present versions of NumPy (#3).
 - The splitting of the double well was the distance between levels of two different wells (#4).
 
+[0.3.0]: https://github.com/Alisama20/quansport/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Alisama20/quansport/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Alisama20/quansport/releases/tag/v0.1.0
