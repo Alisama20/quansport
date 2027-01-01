@@ -266,7 +266,7 @@ class Diode:
         start: DiodeState | None = None,
         *,
         tolerance: float = 1e-5,
-        iterations: int = 100,
+        iterations: int = 200,
     ) -> DiodeState:
         """Find the potential, the charge and the current.
 
@@ -341,23 +341,47 @@ class Diode:
             lowest, old = start._states
             near = np.minimum(np.searchsorted(start.x, grid.x), len(start.x) - 1)
             states, levels = (lowest, old[:, near]), start._levels - drop / 2
+        # Far from the end, the collisions follow the states of the last step. Close to it they
+        # wait until the potential is ready, because the mixing does not know that they change.
+        waiting, fresh = False, True
         moves: list[Array] = []
         results: list[Array] = []
-        for step in range(iterations):
-            # The collisions follow the states of the last step. Both agree at the end.
+        weight, last, stuck = 1.0, None, 0
+        for _ in range(iterations):
             state = self._electrons(voltage, potential, states, levels)
-            states, levels = state._states, state._levels
+            levels = state._levels
             result = grid.poisson(potential, state.density / CUBIC, state._answer)
             move = result - potential
             change = float(np.abs(move).max())
             if not np.isfinite(change) or change > 2:
                 return None
-            if change < tolerance:
+            if change < tolerance and fresh:
                 return state
-            if change > 2 * BOLTZMANN * self.temperature or step % 12 == 11:
-                moves, results = [], []
-            moves, results = [*moves[-5:], move], [*results[-5:], result]
             potential = result
+            if states is None or not waiting or change > 0.02:
+                states, moves, results = state._states, [], []
+                waiting, fresh, last, weight = change < 2e-3, True, None, 1.0
+                continue
+            fresh = change < tolerance
+            if fresh:
+                # Near the end of a solution each change calls for the opposite one. The weight
+                # of Aitken stops that.
+                wrong = state._states[1] - states[1]
+                if last is not None:
+                    turn = wrong - last
+                    weight *= -float(np.vdot(last, turn) / np.vdot(turn, turn))
+                    weight = min(max(weight, 0.1), 1.0)
+                states, last = (states[0], states[1] + weight * wrong), wrong
+                moves, results, stuck = [], [], 0
+                continue
+            stuck += 1
+            if stuck == 30:
+                # Where a solution has just stopped to exist, the mixing stays around its place.
+                # A push in the direction of the last move takes it to the other solution.
+                potential = result + move * (0.01 / change)
+                waiting, stuck = False, 0
+                continue
+            moves, results = [*moves[-5:], move], [*results[-5:], result]
             if len(moves) > 1:
                 mixed = np.linalg.lstsq(np.diff(moves, axis=0).T, move, rcond=1e-8)[0]
                 potential = result - mixed @ np.diff(results, axis=0)
@@ -388,6 +412,8 @@ class Diode:
         step = grid.phonon / shift
         contacts = 0.0, -voltage
         bottom = int(np.floor((potential.min() - 0.04) / step))
+        if before is not None and abs(before[0] - bottom) * step < 0.02:
+            bottom = before[0]
         index = np.arange(bottom, int(np.ceil((max(contacts) + REACH * thermal) / step)))
         energies = np.asarray(index * step, dtype=np.float64)
 

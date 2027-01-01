@@ -116,7 +116,7 @@ The direct crossing and the one in two steps are both there. Without collisions 
 
 **Cells.** They are thin in the barriers and in the wells, and longer far from them. They must also be short against the wave, or they reflect it. At 1 V an electron leaves the barriers with a wave of 4 nm, and cells of 1 to 2 nm made false peaks in the current. Now the cells depend on the voltage.
 
-**After the peak** there can be two solutions for a few hundredths of a volt, as in `Layers`, and a long step loses the high current before it ends. `sweep` repeats the step where the current starts to fall with five shorter ones.
+**After the peak** there can be two solutions for a few hundredths of a volt, as in `Layers`, and a long step loses the high current before it ends. `sweep` repeats the step where the current starts to fall with five shorter ones. Close to the end of a solution the method of Anderson gets lost if the collisions change under it. So they stay fixed until the potential is ready, and then they change with the weight of Aitken [13].
 
 **Materials.** The values of `MATERIALS` and `algaas` are the recommended ones of Vurgaftman et al. [12]. The height of a barrier of AlAs that is stretched to fit on InGaAs is not measured directly: with their numbers I get 1.29 eV. With 1.05 eV and a mass of 0.146, which are also used, the peaks of the three diodes of the benchmark are 76, 91 and 197 kA/cm², and not 71, 78 and 175.
 
@@ -158,3 +158,4 @@ $`U`$ is the top of the barrier over the chemical potential of the source. The g
 10. R. C. Bowen, G. Klimeck, R. K. Lake, W. R. Frensley and T. Moise, *Journal of Applied Physics* **81**, 3207 (1997).
 11. M. Büttiker, *IBM Journal of Research and Development* **32**, 63 (1988).
 12. I. Vurgaftman, J. R. Meyer and L. R. Ram-Mohan, *Journal of Applied Physics* **89**, 5815 (2001).
+13. B. M. Irons and R. C. Tuck, *International Journal for Numerical Methods in Engineering* **1**, 275 (1969).

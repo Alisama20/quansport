@@ -162,6 +162,19 @@ def test_long_steps_find_the_same_peak():
     assert long.states[-1].current_density == pytest.approx(short.current_density, rel=0.02)
 
 
+def test_the_end_of_a_solution():
+    # From 0.78 to 0.82 V the high current stops to exist, and most methods get lost there.
+    contact = [Layer(20, "InGaAs", 3e18), Layer(25, "InGaAs", 3e17), Layer(2, "InGaAs")]
+    wall = Layer(4 * 0.293, "AlAs")
+    diode = Diode([*contact, wall, Layer(15 * 0.293, "InGaAs"), wall, *contact[::-1]])
+    state = diode.sweep([0, 0.3, 0.6, 0.7, 0.76, 0.78]).states[-1]
+    for voltage in (0.79, 0.8, 0.81, 0.82):
+        following = diode._attempt(voltage, state, 1e-5, 200)
+        assert following is not None
+        assert following.current_density < state.current_density
+        state = following
+
+
 def test_a_measured_diode():
     # Diode 1 of the benchmark: 60 kA/cm^2 at 0.69 V, and 11 in the valley.
     contact = [Layer(20, "InGaAs", 3e18), Layer(100, "InGaAs", 3e17), Layer(10, "InGaAs")]

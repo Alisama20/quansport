@@ -162,7 +162,7 @@ The picture above is [`branched_flow.py`](examples/branched_flow.py), with 70 00
 | InGaAs, diode 3: peak [3] | 175 kA/cm² at 1.40 V | 195 kA/cm² at 1.36 V |
 | its valley | 27 kA/cm² | 57 kA/cm² |
 | GaAs with two wells: voltage of the peak in seven diodes [4] | 17 to 123 mV, in the same order | 10 to 154 mV |
-| how the peak grows with the temperature, as an energy [4] | 4.4 meV of error on average | the theory of [4] has 7.9 meV |
+| how the peak grows with the temperature, as an energy [4] | 4.5 meV of error on average | the theory of [4] has 7.9 meV |
 
 Each voltage takes one or two seconds. The commercial program of [3] takes 87. Its peaks for the same three diodes are 63, 110 and some 270 kA/cm².
 
