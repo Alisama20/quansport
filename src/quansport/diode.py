@@ -341,50 +341,40 @@ class Diode:
             lowest, old = start._states
             near = np.minimum(np.searchsorted(start.x, grid.x), len(start.x) - 1)
             states, levels = (lowest, old[:, near]), start._levels - drop / 2
-        # Far from the end, the collisions follow the states of the last step. Close to it they
-        # wait until the potential is ready, because the mixing does not know that they change.
-        waiting, fresh = False, True
         moves: list[Array] = []
         results: list[Array] = []
-        weight, last, stuck = 1.0, None, 0
-        for _ in range(iterations):
+        for step in range(iterations):
             state = self._electrons(voltage, potential, states, levels)
             levels = state._levels
             result = grid.poisson(potential, state.density / CUBIC, state._answer)
-            move = result - potential
-            change = float(np.abs(move).max())
+            change = float(np.abs(result - potential).max())
             if not np.isfinite(change) or change > 2:
                 return None
-            if change < tolerance and fresh:
+            if change < tolerance and step:
                 return state
-            potential = result
-            if states is None or not waiting or change > 0.02:
-                states, moves, results = state._states, [], []
-                waiting, fresh, last, weight = change < 2e-3, True, None, 1.0
+            # Where a solution has just stopped to exist, the mixing stays around its place. The
+            # steps without it go slowly to the other one.
+            plain = step % 50 >= 20
+            if states is None or states[0] != state._states[0] or change > 0.02 or plain:
+                moves, results = [], []
+                potential, states = result, state._states
                 continue
-            fresh = change < tolerance
-            if fresh:
-                # Near the end of a solution each change calls for the opposite one. The weight
-                # of Aitken stops that.
-                wrong = state._states[1] - states[1]
-                if last is not None:
-                    turn = wrong - last
-                    weight *= -float(np.vdot(last, turn) / np.vdot(turn, turn))
-                    weight = min(max(weight, 0.1), 1.0)
-                states, last = (states[0], states[1] + weight * wrong), wrong
-                moves, results, stuck = [], [], 0
-                continue
-            stuck += 1
-            if stuck == 30:
-                # Where a solution has just stopped to exist, the mixing stays around its place.
-                # A push in the direction of the last move takes it to the other solution.
-                potential = result + move * (0.01 / change)
-                waiting, stuck = False, 0
-                continue
-            moves, results = [*moves[-5:], move], [*results[-5:], result]
+            # The states decide the collisions of the next step, so they are mixed with the
+            # potential. Without them the method gets lost where the current falls.
+            bottom, old = states
+            new = state._states[1]
+            size = len(potential)
+            weight = BOLTZMANN * self.temperature * np.sqrt(size) / np.linalg.norm(new)
+            move = np.concatenate([result - potential, weight * (new - old).ravel()])
+            both = np.concatenate([result, new.ravel()])
+            moves, results = [*moves[-6:], move], [*results[-6:], both]
             if len(moves) > 1:
-                mixed = np.linalg.lstsq(np.diff(moves, axis=0).T, move, rcond=1e-8)[0]
-                potential = result - mixed @ np.diff(results, axis=0)
+                turns = np.diff(moves, axis=0)
+                square = turns @ turns.T
+                square += 1e-10 * np.trace(square) * np.eye(len(square))
+                both = both - np.linalg.solve(square, turns @ move) @ np.diff(results, axis=0)
+            potential = both[:size]
+            states = bottom, np.maximum(both[size:].reshape(new.shape), 0)
         return None
 
     def _collide(self, grid: _Grid, states: Array, shift: int) -> Array:
