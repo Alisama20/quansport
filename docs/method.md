@@ -100,7 +100,7 @@ Inside a barrier $`E < V`$, so the mass is smaller there, and the electrons cros
 \Gamma(x, E) = 2\pi D \left[(N + 1)\, \rho(x, E - \hbar\omega) + N \rho(x, E + \hbar\omega)\right] + 2\pi D_0\, \rho(x, E).
 ```
 
-$`\rho`$ is the density of states for one spin, which depends on the collisions, and $`N`$ is the number of phonons. $`D`$ is the one that gives the mobility of the pure material at 300 K with the equation of Boltzmann, so it is not fitted to the diodes. $`D_0`$ is for the disorder of the alloy, and it matters little: with a fifth of it the peaks of the first two diodes of the benchmark change by less than 12%.
+$`\rho`$ is the density of states for one spin, which depends on the collisions, and $`N`$ is the number of phonons. $`D`$ is the one that gives the mobility of the pure material at 300 K with the equation of Boltzmann, so it is not fitted to the diodes. $`D_0`$ is for the disorder of the alloy, and it does not matter much: with a fifth of it or twice as much, the peaks of the first two diodes of the benchmark change by less than 1%.
 
 A rate that is the same at all the energies is easier, and I tried it first. It gives each level a tail that falls slowly, and a diode with thick barriers had a hundred times too much current. With phonons, the rate is almost zero where there are no states to go to.
 
@@ -115,6 +115,10 @@ The direct crossing and the one in two steps are both there. Without collisions 
 **Integrals.** The density of states needs an integral over $`k^2`$, the motion along the layers. On the real axis it has narrow peaks. The program goes around them through complex values of $`k^2`$, where 16 points are enough.
 
 **Cells.** They are thin in the barriers and in the wells, and longer far from them. They must also be short against the wave, or they reflect it. At 1 V an electron leaves the barriers with a wave of 4 nm, and cells of 1 to 2 nm made false peaks in the current. Now the cells depend on the voltage.
+
+**After the peak** there can be two solutions for a few hundredths of a volt, as in `Layers`, and a long step loses the high current before it ends. `sweep` repeats the step where the current starts to fall with five shorter ones.
+
+**Materials.** The values of `MATERIALS` and `algaas` are the recommended ones of Vurgaftman et al. [12]. The height of a barrier of AlAs that is stretched to fit on InGaAs is not measured directly: with their numbers I get 1.29 eV. With 1.05 eV and a mass of 0.146, which are also used, the peaks of the three diodes of the benchmark are 76, 91 and 197 kA/cm², and not 71, 78 and 175.
 
 ## Models
 
@@ -153,3 +157,4 @@ $`U`$ is the top of the barrier over the chemical potential of the source. The g
 9. D. G. Anderson, *Journal of the ACM* **12**, 547 (1965).
 10. R. C. Bowen, G. Klimeck, R. K. Lake, W. R. Frensley and T. Moise, *Journal of Applied Physics* **81**, 3207 (1997).
 11. M. Büttiker, *IBM Journal of Research and Development* **32**, 63 (1988).
+12. I. Vurgaftman, J. R. Meyer and L. R. Ram-Mohan, *Journal of Applied Physics* **89**, 5815 (2001).

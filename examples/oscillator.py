@@ -26,7 +26,10 @@ def make(barrier: int) -> Diode:
 
 def main():
     plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
-    figure, (chart, bands) = plt.subplots(1, 2, figsize=(11, 4.2), layout="constrained")
+    figure, axes = plt.subplot_mosaic(
+        [["chart", "bands"], ["chart", "charge"]], figsize=(11, 4.6), layout="constrained"
+    )
+    chart, bands, charge = axes["chart"], axes["bands"], axes["charge"]
     for barrier, color in zip((4, 5, 6), COLORS, strict=True):
         curve = make(barrier).sweep(np.arange(0, 1.3, 0.05))
         peak, valley = curve.peak, curve.valley
@@ -39,13 +42,12 @@ def main():
         chart.plot(curve.voltages, curve.currents / 1e7, color=color, label=f"{barrier} layers")
         if barrier == 5:
             state = next(s for s in curve.states if s.voltage == peak.voltage)
-            bands.plot(state.x, state.potential, color=color, label="bottom of the band")
-            right = bands.twinx()
-            right.fill_between(state.x, state.density / 1e18, color=COLORS[1], alpha=0.3, lw=0)
-            right.set(ylabel="Electrons (10¹⁸ cm⁻³)", ylim=(0, 8))
+            bands.plot(state.x, state.potential, color=color)
+            charge.fill_between(state.x, state.density / 1e18, color=color, alpha=0.4, lw=0)
     chart.set(xlabel="Voltage (V)", ylabel="Current (kA/cm²)", ylim=(0, None))
     chart.legend(title="Each barrier", frameon=False)
-    bands.set(xlabel="Position (nm)", ylabel="Energy (eV)", title="5 layers, at the peak")
+    bands.set(ylabel="Band (eV)", title="5 layers, at the peak", xticklabels=[])
+    charge.set(xlabel="Position (nm)", ylabel="Electrons (10¹⁸ cm⁻³)", ylim=(0, None))
     figure.savefig(IMAGES / "oscillator.png", dpi=150)
 
 

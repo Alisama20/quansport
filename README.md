@@ -5,8 +5,9 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A small Python library for quantum transport: how electrons cross a structure that is smaller than the distance between collisions, such as a barrier, a molecule, a strip of a semiconductor or a ribbon of graphene.
+A small Python library for quantum transport: how electrons cross very small structures, such as a tunnel diode, a molecule, a strip of a semiconductor or a ribbon of graphene.
 
+- **Tunnel diodes** from their layers to their current, with the collisions of the electrons. Nothing is fitted.
 - **Transmission** of each channel, with the shot noise.
 - **Currents** at any voltage and temperature, conductance and thermopower.
 - **Charge** and density of states in each site, for the electrons of each contact.
@@ -14,7 +15,7 @@ A small Python library for quantum transport: how electrons cross a structure th
 - **Magnetic fields**, and potentials of any shape.
 - **Layers with doping**, where the potential follows the charge (Schrödinger and Poisson).
 
-It only needs NumPy and SciPy, and there is nothing to compile.
+It only needs NumPy, SciPy and Numba.
 
 <img width="860" alt="Electrons leave a narrow gap on the left and gather in branches as they cross a semiconductor with weak disorder" src="docs/images/branched_flow.png">
 
@@ -48,6 +49,22 @@ device.charge(left=0.09, right=0.08, temperature=4)  # electrons in each of the 
 ```
 
 Energies are in eV, lengths in nm, temperatures in K and currents in A. The current has both spins. `current_density` gives A/m² for layers that are wide in the other two directions.
+
+A diode for terahertz oscillators, from its layers:
+
+```python
+from quansport import Diode, Layer
+
+contact = [Layer(20, "InGaAs", 3e18), Layer(100, "InGaAs", 3e17), Layer(10, "InGaAs")]
+barrier, well = Layer(1.465, "AlAs"), Layer(5.567, "InGaAs")  # 5 and 19 atomic layers
+
+diode = Diode([*contact, barrier, well, barrier, *contact[::-1]])
+curve = diode.sweep(np.arange(0, 1.4, 0.05))
+curve.peak  # 7.1e+08 A/m2 at 0.65 V, which is 71 kA/cm2
+curve.valley  # 1.1e+08 A/m2, 11 kA/cm2
+```
+
+Thickness in nm and doping in 1/cm³. This diode exists, and its peak is at 60 kA/cm² and 0.69 V [3].
 
 A molecule with one level, whose energy goes up as it fills:
 
@@ -99,6 +116,7 @@ state.potential  # at the 120 points [eV]
 | `lattice(cell, period, slices, bond, hopping, ...)` | any lattice with neighbours at the same distance |
 | `Device(blocks, hoppings, left, right)` | your own Hamiltonian |
 | `Layers(band, step, mass, doping, permittivity)` | semiconductors with doping, where the potential follows the charge |
+| `Diode(layers, temperature)` | one barrier or more, with collisions |
 | `BallisticTransistor(mass, oxide, ...)` | transistor without collisions |
 
 A potential is a function of `x` and `y`. Where it is infinite there are no sites, so it can also cut the shape of the device. A contact is any object with a method `self_energy(energies)`.
@@ -115,6 +133,10 @@ The picture above is [`branched_flow.py`](examples/branched_flow.py), with 70 00
 
 <img width="780" alt="Transmission of a ring of six atoms with the right contact at two different atoms" src="docs/images/benzene.png">
 
+[`oscillator.py`](examples/oscillator.py): barriers of a terahertz oscillator. With one atomic layer less, the current is more than twice as high. The most that the diode can give goes from 0.06 to 0.16 and 0.33 mW for each square micrometre.
+
+<img width="820" alt="Current against voltage of diodes with barriers of four, five and six atomic layers, and the band and the electrons of one of them at the peak" src="docs/images/oscillator.png">
+
 [`diode.py`](examples/diode.py): resonant tunnelling diode, where the current goes down when the voltage goes up.
 
 <img width="780" alt="Bands of two barriers with a level in the well, and current against voltage at 77 and 300 kelvin" src="docs/images/diode.png">
@@ -124,6 +146,27 @@ The picture above is [`branched_flow.py`](examples/branched_flow.py), with 70 00
 <img width="780" alt="Current against voltage, with a jump at 0.5 volts if the voltage goes up and at 0.3 volts if it goes down, and the two potentials at 0.4 volts" src="docs/images/diode_charge.png">
 
 [`graphene.py`](examples/graphene.py): the conductivity of graphene without electrons. [`transistor.py`](examples/transistor.py): transistor without collisions, and a level that fills.
+
+## Against measured diodes
+
+[`benchmarks/diodes.py`](benchmarks/diodes.py) calculates ten diodes that other people made and measured. It only takes their layers and the mobility of the pure materials.
+
+<img width="900" alt="Current against voltage of three diodes with their measured peaks and valleys, voltage of the peak of seven diodes, and current of the peak against the temperature, measured and calculated" src="docs/images/measured_diodes.png">
+
+| | Calculated | Measured |
+|---|---|---|
+| InGaAs, diode 1: peak [3] | 71 kA/cm² at 0.67 V | 60 kA/cm² at 0.69 V |
+| its valley | 11 kA/cm² | 11 kA/cm² |
+| InGaAs, diode 2: peak [3] | 78 kA/cm² at 0.92 V | 108 kA/cm² at 0.86 V |
+| its valley | 12 kA/cm² | 22 kA/cm² |
+| InGaAs, diode 3: peak [3] | 175 kA/cm² at 1.40 V | 195 kA/cm² at 1.36 V |
+| its valley | 27 kA/cm² | 57 kA/cm² |
+| GaAs with two wells: voltage of the peak in seven diodes [4] | 17 to 123 mV, in the same order | 10 to 154 mV |
+| how the peak grows with the temperature, as an energy [4] | 4.4 meV of error on average | the theory of [4] has 7.9 meV |
+
+Each voltage takes one or two seconds. The commercial program of [3] takes 87. Its peaks for the same three diodes are 63, 110 and some 270 kA/cm².
+
+**What does not agree:** in five of the seven diodes of GaAs the current is 2.5 to 2.9 times the measured one, and I do not know why. One more atomic layer in each barrier would only take a third of it. In two of the diodes of InGaAs the valley is half of the real one.
 
 ## Accuracy
 
@@ -146,10 +189,11 @@ How it works is in [`docs/method.md`](docs/method.md).
 
 ## Limits
 
-- The electrons do not lose energy or phase inside the device.
+- Only `Diode` has collisions. In the others the electrons do not lose energy or phase inside the device.
+- `Diode` has no collisions with the steps of the layers, with the donors or between electrons. Its valleys can be half of the real ones.
 - The electrons only see each other through the mean potential of `charged` and `Layers`. There are no steps of the Coulomb blockade.
 - In `Layers` the band is parabolic and all the donors are ionized. The electrons move along the layers with the mass of the first point.
-- The `reservoirs` of `Layers` fill the well before a barrier, but the current of the electrons caught there is not included ([#9](https://github.com/Alisama20/quansport/issues/9)).
+- The `reservoirs` of `Layers` fill the well before a barrier, but the current of the electrons caught there is not included. `Diode` includes it.
 - There are two contacts, at the ends.
 - Very narrow resonances can be missed in the integrals if a slice has more than eight sites.
 
@@ -163,6 +207,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The original coursework is in the tag [`
 
 1. J. Tworzydło, B. Trauzettel, M. Titov, A. Rycerz and C. W. J. Beenakker, *Physical Review Letters* **96**, 246802 (2006).
 2. V. J. Goldman, D. C. Tsui and J. E. Cunningham, *Physical Review Letters* **58**, 1256 (1987).
+3. D. Cimbri, B. Yavas-Aydin, F. Hartmann, F. Jabeen, L. Worschech, S. Höfling and E. Wasige, *IEEE Transactions on Electron Devices* **69**, 4638 (2022), and the [thesis](https://theses.gla.ac.uk/83642/) of D. Cimbri, University of Glasgow (2023).
+4. C. P. Allford, R. E. Legg, R. A. O'Donnell, P. Dawson, M. Missous and P. D. Buckle, *Semiconductor Science and Technology* **30**, 105035 (2015). Data: [doi.org/10.17035/d.2015.100109](https://doi.org/10.17035/d.2015.100109), CC BY 4.0.
+5. I. Vurgaftman, J. R. Meyer and L. R. Ram-Mohan, *Journal of Applied Physics* **89**, 5815 (2001).
 
 The coursework followed *Nanoelectronics* by M. Baldo and *Quantum Transport: Atom to Transistor* by S. Datta.
 

@@ -265,8 +265,8 @@ class Diode:
         voltage: float = 0.0,
         start: DiodeState | None = None,
         *,
-        tolerance: float = 1e-3,
-        iterations: int = 60,
+        tolerance: float = 1e-5,
+        iterations: int = 100,
     ) -> DiodeState:
         """Find the potential, the charge and the current.
 
@@ -302,6 +302,10 @@ class Diode:
     def sweep(self, voltages: Iterable[float], **options: Any) -> Curve:
         """Solve for several voltages, each one from the result of the one before.
 
+        After the peak there can be two solutions for the same voltage. The result is then the
+        one of a real diode whose voltage goes up slowly, which stays in the high current while
+        it exists. If the voltages go down, it is the other one.
+
         Parameters
         ----------
         voltages
@@ -311,7 +315,14 @@ class Diode:
         """
         states: list[DiodeState] = []
         for voltage in voltages:
-            states.append(self.solve(float(voltage), states[-1] if states else None, **options))
+            last = states[-1] if states else None
+            state = self.solve(float(voltage), last, **options)
+            if last is not None and _passes_the_peak(states[-2:], state):
+                # A long step can lose the high current too early.
+                for part in np.linspace(last.voltage, state.voltage, 6)[1:]:
+                    last = self.solve(float(part), last, **options)
+                state = last
+            states.append(state)
         return Curve(tuple(states))
 
     def _attempt(
@@ -321,21 +332,21 @@ class Diode:
         grid = self._grid(voltage)
         if start is None:
             potential = grid.neutral(self.temperature)
-            rates, levels = None, np.zeros(len(grid.wells) - 2)
+            states, levels = None, np.zeros(len(grid.wells) - 2)
         else:
             drop = voltage - start.voltage
             inside = (grid.x - grid.x[grid.start]) / (grid.x[grid.stop] - grid.x[grid.start])
             potential = grid.band - drop * np.clip(inside, 0, 1)
             potential += np.interp(grid.x, start.x, start.potential - start._grid.band)
-            lowest, old = start._rates
+            lowest, old = start._states
             near = np.minimum(np.searchsorted(start.x, grid.x), len(start.x) - 1)
-            rates, levels = (lowest, old[:, near]), start._levels - drop / 2
+            states, levels = (lowest, old[:, near]), start._levels - drop / 2
         moves: list[Array] = []
         results: list[Array] = []
         for step in range(iterations):
-            # The collisions depend little on the last changes, and then they can stay.
-            state = self._electrons(voltage, potential, rates, levels, 4 if rates is None else 1)
-            rates, levels = state._rates, state._levels
+            # The collisions follow the states of the last step. Both agree at the end.
+            state = self._electrons(voltage, potential, states, levels)
+            states, levels = state._states, state._levels
             result = grid.poisson(potential, state.density / CUBIC, state._answer)
             move = result - potential
             change = float(np.abs(move).max())
@@ -352,15 +363,25 @@ class Diode:
                 potential = result - mixed @ np.diff(results, axis=0)
         return None
 
+    def _collide(self, grid: _Grid, states: Array, shift: int) -> Array:
+        """Half the rate of collisions [eV], for phonons of ``shift`` steps of energy."""
+        phonons = 1 / np.expm1(grid.phonon / (BOLTZMANN * self.temperature))
+        # Lose a phonon or take one. Above the last energy the states do not change much.
+        down = np.zeros_like(states)
+        down[shift:] = states[:-shift]
+        up = states[np.minimum(np.arange(len(states)) + shift, len(states) - 1)]
+        loss = grid.coupling * ((phonons + 1) * down + phonons * up)
+        rate = np.pi * (loss * self.collisions + self.disorder * (grid.coupling > 0) * states)
+        return np.asarray(np.maximum(rate, 1e-7))
+
     def _electrons(
         self,
         voltage: float,
         potential: Array,
-        rates: tuple[int, Array] | None,
+        before: tuple[int, Array] | None,
         levels: Array,
-        repeat: int,
     ) -> DiodeState:
-        """Charge and current for a potential."""
+        """Charge and current for a potential, with the collisions of the states before."""
         grid = self._grid(voltage)
         thermal = BOLTZMANN * self.temperature
         shift = int(np.ceil(grid.phonon / min(STEP, thermal / 8)))
@@ -377,26 +398,19 @@ class Diode:
         reach = reach * (1 + reach / grid.gap[0]) / grid.kinetic[0]
 
         cells = potential, grid.kinetic, grid.gap, grid.width
-        if rates is None:
+        if before is None:
             rate = np.full((len(energies), len(potential)), 1e-3)
+            bare = _tunnel.states(energies, reach, *_path(), rate, *cells)
         else:
-            lowest, stored = rates
-            rate = stored[np.clip(index - lowest, 0, len(stored) - 1)]
-        phonons = 1 / np.expm1(grid.phonon / thermal)
-        for _ in range(repeat):
-            states = _tunnel.states(energies, reach, *_path(), rate, *cells)
-            # Lose a phonon or take one. Above the last energy the states do not change much.
-            down = np.zeros_like(states)
-            down[shift:] = states[:-shift]
-            up = states[np.minimum(np.arange(len(index)) + shift, len(index) - 1)]
-            loss = grid.coupling * ((phonons + 1) * down + phonons * up)
-            rate = np.pi * (loss * self.collisions + self.disorder * (grid.coupling > 0) * states)
-            rate = np.maximum(rate, 1e-7)
-        states = _tunnel.states(energies, reach, *_path(), rate, *cells)
+            lowest, stored = before
+            bare = stored[np.clip(index - lowest, 0, len(stored) - 1)]
+        for _ in range(4 if before is None else 1):
+            rate = self._collide(grid, bare, shift)
+            bare = _tunnel.states(energies, reach, *_path(), rate, *cells)
 
         # The electrons in the valence part of the wave.
         over = np.maximum(energies[:, None] - potential, 0)
-        states = states * (1 + over / (grid.gap + over))
+        states = bare * (1 + over / (grid.gap + over))
         part = slice(grid.start, grid.stop + 1)
         # Under both contacts there is nothing that crosses, only what stays in the wells.
         sides = potential[: grid.start].min(), potential[grid.stop + 1 :].min()
@@ -427,7 +441,7 @@ class Diode:
             2 * step * charge * CUBIC,
             float(current),
             _grid=grid,
-            _rates=(bottom, rate),
+            _states=(bottom, bare),
             _levels=levels,
             _answer=2 * step * answer,
         )
@@ -458,7 +472,7 @@ class DiodeState:
     density: Array = field(repr=False)
     current_density: float
     _grid: _Grid = field(repr=False)
-    _rates: tuple[int, Array] = field(repr=False)
+    _states: tuple[int, Array] = field(repr=False)
     _levels: Array = field(repr=False)
     _answer: Array = field(repr=False)
 
@@ -587,6 +601,13 @@ class _Grid:
             if np.abs(move).max() < 1e-4:
                 break
         return np.asarray(potential)
+
+
+def _passes_the_peak(before: Sequence[DiodeState], state: DiodeState) -> bool:
+    """Whether the current stops growing here while the voltage grows."""
+    sizes = [abs(each.current_density) for each in (*before, state)]
+    grows = abs(state.voltage) > abs(before[-1].voltage)
+    return grows and sizes[-1] < sizes[-2] == max(sizes)
 
 
 def _material(layer: Layer) -> Material:

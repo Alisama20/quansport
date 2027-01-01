@@ -7,10 +7,13 @@ the strength of the collisions comes from the mobility of the pure materials.
 References: [1] D. Cimbri et al., IEEE Transactions on Electron Devices 69, 4638 (2022), and the
 thesis of D. Cimbri, University of Glasgow (2023). [2] C. P. Allford et al., Semiconductor Science
 and Technology 30, 105035 (2015). [3] Their data, doi.org/10.17035/d.2015.100109 (CC BY 4.0).
+
+All of it takes some five minutes with 16 threads. ``--fast`` only does one diode of each family.
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import os
 import time
@@ -95,7 +98,7 @@ def gallium(name: str, temperature: float, extra: float = 0.0) -> Diode:
 def summit(name: str, temperature: float, extra: float = 0.0) -> tuple[float, float]:
     """Voltage and current [A/cm^2] of the first large peak."""
     last = 1.2 * GALLIUM[name][2] + 0.02
-    curve = gallium(name, temperature, extra).sweep(np.linspace(0, last, 20))
+    curve = gallium(name, temperature, extra).sweep(np.linspace(0, last, 16))
     top = int(np.argmax(curve.currents[:-1]))
     return float(curve.voltages[top]), float(curve.currents[top] / 1e4)
 
@@ -127,13 +130,15 @@ def read() -> dict[str, Array]:
     }
 
 
-def oscillators() -> dict[str, tuple[Curve, Array]]:
+def oscillators(names: list[str]) -> dict[str, tuple[Curve, Array]]:
     """Calculate the three curves and print their peaks and valleys."""
     print("InGaAs at 300 K: peak and valley [kA/cm2, V], calculated / measured")
     curves = {}
-    for name, (peak, at, valley, end) in MEASURED.items():
+    for name in names:
+        peak, at, valley, end = MEASURED[name]
         begin = time.perf_counter()
-        curve = indium(name).sweep(np.arange(0, end + 0.4, 0.05))
+        near = np.arange(0, at + 0.15, 0.05)
+        curve = indium(name).sweep([*near, *np.arange(near[-1] + 0.1, end + 0.4, 0.1)])
         each = (time.perf_counter() - begin) / len(curve.states)
         outside = curve.voltages + CONTACTS * curve.currents
         top, low = curve.peak, curve.valley
@@ -147,19 +152,21 @@ def oscillators() -> dict[str, tuple[Curve, Array]]:
     return curves
 
 
-def wells() -> tuple[dict[str, float], dict[str, Array], dict[str, Array]]:
+def wells(names: list[str]) -> tuple[dict[str, float], dict[str, Array], dict[str, Array]]:
     """Calculate the peaks of the diodes with two wells against the temperature."""
     measured, meeting, calculated = read(), {}, {}
     jobs = {}
-    for name, known in measured.items():
+    for name in names:
+        known = measured[name]
         low, high = (known[0, 0], known[-1, 0]) if len(known) else (85, 160)
-        jobs[name] = np.array([low, 121, *np.linspace(135, high, 3)])
+        jobs[name] = np.array([low, 121, (121 + high) / 2, high])
     os.environ["NUMBA_NUM_THREADS"] = "2"  # for the other processes
     with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
         peaks = dict(zip(jobs, pool.map(against_temperature, jobs.items()), strict=True))
     print("GaAs: voltage of the peak [V], its current at 121 K [A/cm2], activation energy [meV]")
     wrong, theirs = [], []
-    for name, (_, _, voltage, energy, theory) in GALLIUM.items():
+    for name in names:
+        _, _, voltage, energy, theory = GALLIUM[name]
         known, temperatures, points = measured[name], jobs[name], peaks[name]
         meeting[name] = points[1, 0]
         calculated[name] = np.column_stack([temperatures, points[:, 1]])
@@ -173,16 +180,22 @@ def wells() -> tuple[dict[str, float], dict[str, Array], dict[str, Array]]:
         )
     print(f"mean error of the energy: {np.abs(wrong).mean():.1f} meV,", end=" ")
     print(f"their theory {np.abs(theirs).mean():.1f} meV")
-    thicker = summit("760", 121, 0.2833)[1] / calculated["760"][1, 1]
-    print(f"one atomic layer more in each barrier of 760: the current times {thicker:.2f}")
     return meeting, calculated, measured
 
 
 def main() -> None:
     """Run both families and draw them."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fast", action="store_true", help="one diode of each family")
+    if parser.parse_args().fast:
+        oscillators(["1"])
+        wells(["761"])
+        return
     plt.rcParams.update({"font.size": 11, "axes.spines.top": False, "axes.spines.right": False})
     figure, axes = plt.subplots(1, 3, figsize=(15, 4.8), layout="constrained")
-    for color, (name, (curve, outside)) in zip(COLORS, oscillators().items(), strict=True):
+    for color, (name, (curve, outside)) in zip(
+        COLORS, oscillators(list(MEASURED)).items(), strict=True
+    ):
         axes[0].plot(outside, curve.currents / 1e7, color=color, label=f"diode {name}")
         peak, at, valley, end = MEASURED[name]
         axes[0].plot([at, end], [peak, valley], "o", color=color, markeredgecolor="white", ms=9)
@@ -193,9 +206,11 @@ def main() -> None:
         ylim=(0, None),
         title="InGaAs and AlAs, 300 K",
     )
-    axes[0].legend(frameon=False)
+    axes[0].legend(frameon=False, loc="upper left")
 
-    meeting, calculated, measured = wells()
+    meeting, calculated, measured = wells(list(GALLIUM))
+    thicker = summit("760", 121, 0.2833)[1] / calculated["760"][1, 1]
+    print(f"one atomic layer more in each barrier of 760: the current times {thicker:.2f}")
     known = [1e3 * values[2] for values in GALLIUM.values()]
     axes[1].plot([0, 170], [0, 170], color="gray", lw=1)
     axes[1].plot(known, [1e3 * v for v in meeting.values()], "o", color=BLUE, ms=8)
