@@ -14,6 +14,8 @@ keywords = [
     "landauer",
     "negf",
     "nanoelectronics",
+    "resonant-tunneling-diode",
+    "terahertz",
     "mesoscopic-physics",
     "molecular-electronics",
     "graphene",
@@ -29,7 +31,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
     "Typing :: Typed",
 ]
-dependencies = ["numpy>=1.26", "scipy>=1.12"]
+dependencies = ["numba>=0.60", "numpy>=1.26", "scipy>=1.12"]
 dynamic = ["readme", "version"]
 
 [project.optional-dependencies]
@@ -60,7 +62,7 @@ pattern = '\]\((?!https?://|#)'
 replacement = '](https://github.com/Alisama20/quansport/blob/v$HFPR_VERSION/'
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "examples", "CHANGELOG.md", "CITATION.cff"]
+include = ["src", "tests", "examples", "benchmarks", "CHANGELOG.md", "CITATION.cff"]
 
 [tool.pytest.ini_options]
 addopts = ["--strict-config", "--strict-markers", "--doctest-modules"]
@@ -73,6 +75,7 @@ branch = true
 
 [tool.coverage.report]
 fail_under = 95
+exclude_also = ["@njit"]  # compiled code is not seen
 
 [tool.mypy]
 strict = true
@@ -80,7 +83,7 @@ packages = ["quansport"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = "scipy.*"
+module = ["numba.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

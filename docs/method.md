@@ -82,6 +82,40 @@ The density depends on the potential as an exponential, so the method of Newton 
 
 There can be two solutions. `solve` finds the one next to its start, and `sweep` starts each voltage from the one before.
 
+## Diodes with collisions
+
+`Layers` has no collisions. In a real tunnel diode they decide a good part of the current: they fill the levels of the well that the voltage makes before the barriers, and they let electrons cross when no level is at the right energy. `Diode` includes them.
+
+**Bands.** The mass grows with the energy over the bottom of the band $`V`$, as in a model of two bands with a gap $`E_g`$ [10]:
+
+```math
+m(E, x) = m_0(x) \left(1 + \frac{E - V(x)}{E_g(x)}\right).
+```
+
+Inside a barrier $`E < V`$, so the mass is smaller there, and the electrons cross it more easily. It never goes under half of $`m_0`$.
+
+**Collisions.** An electron with energy $`E`$ can leave a phonon of energy $`\hbar\omega`$ or take one. The rate at each point, times $`\hbar`$, is
+
+```math
+\Gamma(x, E) = 2\pi D \left[(N + 1)\, \rho(x, E - \hbar\omega) + N \rho(x, E + \hbar\omega)\right] + 2\pi D_0\, \rho(x, E).
+```
+
+$`\rho`$ is the density of states for one spin, which depends on the collisions, and $`N`$ is the number of phonons. $`D`$ is the one that gives the mobility of the pure material at 300 K with the equation of Boltzmann, so it is not fitted to the diodes. $`D_0`$ is for the disorder of the alloy, and it matters little: with a fifth of it the peaks of the first two diodes of the benchmark change by less than 12%.
+
+A rate that is the same at all the energies is easier, and I tried it first. It gives each level a tail that falls slowly, and a diode with thick barriers had a hundred times too much current. With phonons, the rate is almost zero where there are no states to go to.
+
+**Who fills the states.** Before the barriers and after them, the electrons are in equilibrium with the contact of their side, also in the levels under the bottom of its band [7]. Each well has its own chemical potential, and it is the one that makes its net current zero: what arrives leaves. This is the idea of the probes of Büttiker [11]. Between two baths $`a`$ and $`b`$,
+
+```math
+J_{ab} = \frac{2e}{h} \int dE\, \left[f_a(E) - f_b(E)\right] \int \frac{d^2k}{(2\pi)^2}\, T_{ab}(E, k), \qquad T_{ab} = \int_a dx \int_b dx'\, \Gamma(x)\, |G(x, x')|^2\, \Gamma(x').
+```
+
+The direct crossing and the one in two steps are both there. Without collisions only the first one is left, and it is the formula of Tsu and Esaki.
+
+**Integrals.** The density of states needs an integral over $`k^2`$, the motion along the layers. On the real axis it has narrow peaks. The program goes around them through complex values of $`k^2`$, where 16 points are enough.
+
+**Cells.** They are thin in the barriers and in the wells, and longer far from them. They must also be short against the wave, or they reflect it. At 1 V an electron leaves the barriers with a wave of 4 nm, and cells of 1 to 2 nm made false peaks in the current. Now the cells depend on the voltage.
+
 ## Models
 
 `chain` uses finite differences with a mass that can change: the hopping between two points is $`-\hbar^2 / 2 m a^2`$ with the mean of the two masses. The error is of second order in the step $`a`$. `strip` is the same in two dimensions. A magnetic field multiplies each hopping along x by a phase, with the vector potential $`(-By, 0)`$, so all the slices of the contacts are equal.
@@ -103,6 +137,7 @@ $`U`$ is the top of the barrier over the chemical potential of the source. The g
 - The conductivity and the Fano factor of a wide sheet of graphene [6].
 - Currents through resonances of 1e-1 to 1e-10 eV.
 - The charge, against the sum over the wave functions of a closed box and against direct integrals.
+- Diodes: without collisions they have the current of `chain` with the same potential, for one barrier and for two. The rate of collisions in a thick layer is the one of the golden rule, and it gives the mobility back. There are as many electrons as donors, and nothing flows without a voltage.
 - Layers with doping: the chemical potential of a uniform one, the potential between two dopings, and a classical gas solved with another method.
 
 ## References
@@ -116,3 +151,5 @@ $`U`$ is the top of the barrier over the chemical potential of the source. The g
 7. G. Klimeck, R. Lake, R. C. Bowen, W. R. Frensley and T. S. Moise, *Applied Physics Letters* **67**, 2539 (1995).
 8. A. Trellakis, A. T. Galick, A. Pacelli and U. Ravaioli, *Journal of Applied Physics* **81**, 7880 (1997).
 9. D. G. Anderson, *Journal of the ACM* **12**, 547 (1965).
+10. R. C. Bowen, G. Klimeck, R. K. Lake, W. R. Frensley and T. Moise, *Journal of Applied Physics* **81**, 3207 (1997).
+11. M. Büttiker, *IBM Journal of Research and Development* **32**, 63 (1988).
